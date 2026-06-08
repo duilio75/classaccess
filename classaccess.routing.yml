@@ -1,0 +1,51 @@
+classaccess.settings:
+  path: '/admin/config/people/classaccess'
+  defaults:
+    _form: '\Drupal\classaccess\Form\SettingsForm'
+    _title: 'Class Access'
+  requirements:
+    _permission: 'administer classaccess'
+
+classaccess.anon:
+  path: '/admin/config/people/classaccess/anon'
+  defaults:
+    _form: '\Drupal\classaccess\Form\AnonForm'
+    _title: 'Anonymous User'
+  requirements:
+    _permission: 'administer classaccess'
+
+classaccess.bulkop:
+  path: '/admin/config/people/classaccess/bulkop'
+  defaults:
+    _form: '\Drupal\classaccess\Form\BulkOpForm'
+    _title: 'Bulk Operations'
+  requirements:
+    _permission: 'administer classaccess'
+
+classaccess.node:
+  path: '/node/{node}/classaccess'
+  defaults:
+    _form: '\Drupal\classaccess\Form\NodeAccessForm'
+    _title: 'Class Access'
+  requirements:
+    _custom_access: '\Drupal\classaccess\Form\NodeAccessForm::access'
+    node: \d+
+  options:
+    _admin_route: TRUE
+
+classaccess.user:
+  path: '/user/{user}/classaccess'
+  defaults:
+    _form: '\Drupal\classaccess\Form\UserAccessForm'
+    _title: 'Class Access'
+  requirements:
+    _permission: 'administer classaccess'
+    user: \d+
+
+classaccess.node_autocomplete:
+  path: '/classaccess/node-autocomplete'
+  defaults:
+    _controller: '\Drupal\classaccess\Controller\AutocompleteController::nodeAutocomplete'
+    _title: 'Node autocomplete'
+  requirements:
+    _permission: 'administer classaccess'

@@ -1,0 +1,29 @@
+administer classaccess:
+  title: 'Administer Class Access'
+  description: 'Access the Class Access administrative interface. <em>Give to trusted roles only.</em>'
+  restrict access: true
+
+access classaccess:
+  title: 'Administer all nodes'
+  description: 'Administer access to all nodes managed by Class Access. <em>Give to trusted roles only.</em>'
+  restrict access: true
+
+'access classaccess own':
+  title: 'Administer own nodes'
+  description: 'Administer access to own nodes managed by Class Access.'
+
+'classaccess create acl':
+  title: 'Create ACLs'
+  description: 'Create an ACL for a node.'
+
+'classaccess view':
+  title: 'Grant view permission'
+  description: 'Grant or withdraw view permission for a managed node.'
+
+'classaccess update':
+  title: 'Grant update permission'
+  description: 'Grant or withdraw edit/update permission for a managed node.'
+
+'classaccess delete':
+  title: 'Grant delete permission'
+  description: 'Grant or withdraw delete permission for a managed node.'

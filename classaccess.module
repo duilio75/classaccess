@@ -1,0 +1,296 @@
+<?php
+
+/**
+ * @file
+ * Per-user node access control using the ACL module.
+ */
+
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\node\NodeInterface;
+
+/**
+ * Implements hook_help().
+ */
+function classaccess_help($route_name, RouteMatchInterface $route_match) {
+  if ($route_name === 'help.page.classaccess') {
+    $output = '<h3>' . t('About') . '</h3>';
+    $output .= '<p>' . t('The Class Access module provides a simple interface to the <a href="https://www.drupal.org/project/acl">ACL</a> (Access Control List) module. It lets you set up and manage ACLs naming individual users that are allowed access to a particular node.') . '</p>';
+    $output .= '<h3>' . t('Usage') . '</h3><dl>';
+    $output .= '<dt>' . t('Administrative interface:') . '</dt>';
+    $output .= '<dd>' . t('The <a href=":url">administrative interface</a> has the following tabs:', [':url' => \Drupal\Core\Url::fromRoute('classaccess.settings')->toString()]) . '<ul>';
+    $output .= '<li>' . t('Main settings: Enable/disable the content types you want Class Access to manage. Set up automatic ACL creation. Set default priority for ACL entries.') . '</li>';
+    $output .= '<li>' . t('Anonymous user: Information about anonymous user support.') . '</li>';
+    $output .= '<li>' . t('Bulk operations: Reset ACL priorities and delete all ACLs.') . '</li>';
+    $output .= '</ul></dd>';
+    $output .= '<dt>' . t('Node interface:') . '</dt>';
+    $output .= '<dd>' . t('Users with the appropriate permissions viewing a node of a Class Access enabled content type will see a tab called "Class Access". Inside this tab there are three sub-forms (<em>view, update, delete</em>). Each can be used to manage an ACL granting individual users view, update, and delete rights for the node.') . '</dd>';
+    $output .= '<dt>' . t('User profile interface:') . '</dt>';
+    $output .= '<dd>' . t('Administrators viewing a user profile will see a tab named "Class Access" to manage that user\'s node access.') . '</dd>';
+    $output .= '</dl>';
+    return $output;
+  }
+}
+
+/**
+ * Implements hook_node_insert().
+ *
+ * Creates empty ACLs for the new node if auto-ACL is enabled for its type.
+ */
+function classaccess_node_insert(NodeInterface $node) {
+  $config = \Drupal::config('classaccess.settings');
+  $types = $config->get('types') ?: [];
+  if (!in_array($node->getType(), $types)) {
+    return;
+  }
+  $typesettings = $config->get('typesettings') ?: [];
+  if (!empty($typesettings[$node->getType()]['autoACL'])) {
+    _classaccess_create_acl_rows($node->id());
+  }
+}
+
+/**
+ * Ensures ACL rows exist in the DB for all three operations on a node.
+ *
+ * @param int $nid
+ *   Node ID.
+ */
+function _classaccess_create_acl_rows($nid) {
+  if (!\Drupal::moduleHandler()->moduleExists('acl')) {
+    return;
+  }
+  $current_user = \Drupal::currentUser();
+  $priority = (int) \Drupal::config('classaccess.settings')->get('priority');
+
+  foreach (['view', 'update', 'delete'] as $op) {
+    $acl_id = acl_get_id_by_name('classaccess', $op . '_' . $nid);
+    if (!$acl_id) {
+      $acl_id = acl_create_acl('classaccess', $op . '_' . $nid);
+    }
+    if ($op === 'view' || $current_user->hasPermission('classaccess ' . $op)) {
+      acl_add_user($acl_id, $current_user->id());
+    }
+    acl_node_add_acl(
+      $nid,
+      $acl_id,
+      (int) ($op === 'view'),
+      (int) ($op === 'update'),
+      (int) ($op === 'delete'),
+      $priority
+    );
+  }
+}
+
+/**
+ * Creates empty ACL rows for a node, denying access to everyone.
+ *
+ * Unlike _classaccess_create_acl_rows(), this adds NO users so the ACL module
+ * emits grant_view=0, effectively locking the node to all users.
+ *
+ * @param int $nid
+ *   Node ID.
+ */
+function _classaccess_lock_node($nid) {
+  if (!\Drupal::moduleHandler()->moduleExists('acl')) {
+    return;
+  }
+  $priority = (int) \Drupal::config('classaccess.settings')->get('priority');
+
+  foreach (['view', 'update', 'delete'] as $op) {
+    $acl_id = acl_get_id_by_name('classaccess', $op . '_' . $nid);
+    if (!$acl_id) {
+      $acl_id = acl_create_acl('classaccess', $op . '_' . $nid);
+    }
+    // Remove all existing users so the ACL is empty → deny all.
+    acl_remove_all_users($acl_id);
+    acl_node_add_acl(
+      $nid,
+      $acl_id,
+      (int) ($op === 'view'),
+      (int) ($op === 'update'),
+      (int) ($op === 'delete'),
+      $priority
+    );
+  }
+}
+
+/**
+ * Returns the number of ACLs attached to a node.
+ *
+ * @param int $nid
+ *   Node ID.
+ *
+ * @return int
+ */
+function _classaccess_acl_count($nid) {
+  $query = \Drupal::database()->select('acl_node', 'n');
+  $query->join('acl', 'a', 'a.acl_id = n.acl_id AND n.nid = :nid', [':nid' => $nid]);
+  $query->fields('a', ['acl_id'])
+    ->condition('a.module', 'classaccess')
+    ->condition('n.nid', $nid);
+  return (int) $query->countQuery()->execute()->fetchField();
+}
+
+/**
+ * Resets the priority of every ACL created by Class Access.
+ */
+function classaccess_reset_priorities() {
+  $priority = (int) \Drupal::config('classaccess.settings')->get('priority');
+  $database = \Drupal::database();
+  $stmt = $database->prepareStatement(
+    "UPDATE {acl_node} INNER JOIN {acl} ON acl.acl_id = acl_node.acl_id SET acl_node.priority = :prio WHERE acl.module = 'classaccess'",
+    [],
+    TRUE
+  );
+  $stmt->execute([':prio' => $priority]);
+  $num = $stmt->rowCount();
+
+  if ($num > 0) {
+    node_access_needs_rebuild(TRUE);
+  }
+  \Drupal::messenger()->addStatus(t('Updated @count ACLs with priority @priority.', [
+    '@count' => $num,
+    '@priority' => $priority,
+  ]));
+}
+
+/**
+ * Removes all ACLs created by Class Access.
+ */
+function classaccess_delete_all() {
+  $result = \Drupal::database()->select('acl', 'a')
+    ->fields('a', ['acl_id'])
+    ->condition('module', 'classaccess')
+    ->execute();
+
+  $num = 0;
+  foreach ($result as $record) {
+    acl_delete_acl($record->acl_id);
+    $num++;
+  }
+  if ($num > 0) {
+    node_access_needs_rebuild(TRUE);
+  }
+  \Drupal::messenger()->addStatus(t('Deleted @count ACLs.', ['@count' => $num]));
+}
+
+/**
+ * Hook called by the ACL module to check if Class Access is active.
+ */
+function classaccess_enabled() {
+  return !classaccess_disabling();
+}
+
+/**
+ * Tracks whether Class Access is in the process of being disabled.
+ *
+ * @param bool|null $set
+ *   Pass TRUE to mark as disabling, or NULL to query current state.
+ *
+ * @return bool
+ */
+/**
+ * Implements hook_form_node_form_alter().
+ *
+ * Adds a "Lock node" action to the node edit form for enabled content types.
+ */
+function classaccess_form_node_form_alter(&$form, FormStateInterface $form_state, $form_id) {
+  $node = $form_state->getFormObject()->getEntity();
+
+  if (!($node instanceof NodeInterface)) {
+    return;
+  }
+
+  $config = \Drupal::config('classaccess.settings');
+  $types = $config->get('types') ?: [];
+
+  if (!in_array($node->getType(), $types)) {
+    return;
+  }
+
+  if (!\Drupal::currentUser()->hasPermission('classaccess create acl')) {
+    return;
+  }
+
+  if (!\Drupal::moduleHandler()->moduleExists('acl')) {
+    return;
+  }
+
+  $locked = $node->id() && _classaccess_acl_count($node->id()) > 0
+    && !_classaccess_has_any_user($node->id());
+
+  $form['actions']['classaccess_lock'] = [
+    '#type' => 'submit',
+    '#value' => $locked ? t('Unlock node (remove ACL)') : t('Lock node (deny all)'),
+    '#weight' => 40,
+    '#submit' => ['classaccess_node_form_lock_submit'],
+    '#limit_validation_errors' => [],
+    '#button_type' => $locked ? 'secondary' : 'danger',
+  ];
+}
+
+/**
+ * Submit handler for the "Lock / Unlock node" button on the node edit form.
+ */
+function classaccess_node_form_lock_submit(&$form, FormStateInterface $form_state) {
+  /** @var \Drupal\node\NodeInterface $node */
+  $node = $form_state->getFormObject()->getEntity();
+
+  if (!$node->id()) {
+    \Drupal::messenger()->addWarning(t('Save the node first before locking it.'));
+    return;
+  }
+
+  $locked = _classaccess_acl_count($node->id()) > 0
+    && !_classaccess_has_any_user($node->id());
+
+  if ($locked) {
+    acl_node_clear_acls($node->id(), 'classaccess');
+    \Drupal::messenger()->addStatus(t('Node unlocked: ACLs removed, normal access rules apply.'));
+  }
+  else {
+    _classaccess_lock_node($node->id());
+    \Drupal::messenger()->addWarning(t('Node locked: access denied to all users.'));
+  }
+
+  $grants = \Drupal::entityTypeManager()->getAccessControlHandler('node')->acquireGrants($node);
+  \Drupal::service('node.grant_storage')->write($node, $grants);
+  \Drupal\Core\Cache\Cache::invalidateTags(['node:' . $node->id()]);
+
+  $form_state->setRedirect('entity.node.canonical', ['node' => $node->id()]);
+}
+
+/**
+ * Returns TRUE if any user is present in any ACL attached to a node.
+ *
+ * @param int $nid
+ *   Node ID.
+ *
+ * @return bool
+ */
+function _classaccess_has_any_user($nid) {
+  $query = \Drupal::database()->select('acl_user', 'u');
+  $query->join('acl', 'a', 'a.acl_id = u.acl_id');
+  $query->join('acl_node', 'n', 'n.acl_id = a.acl_id');
+  $query->fields('u', ['uid'])
+    ->condition('a.module', 'classaccess')
+    ->condition('n.nid', $nid)
+    ->range(0, 1);
+  return (bool) $query->execute()->fetchField();
+}
+
+/**
+ * Tracks whether Class Access is in the process of being disabled.
+ *
+ * @param bool|null $set
+ *   Pass TRUE to mark as disabling, or NULL to query current state.
+ *
+ * @return bool
+ */
+function classaccess_disabling($set = NULL) {
+  static $disabling = FALSE;
+  if (isset($set)) {
+    $disabling = $set;
+  }
+  return $disabling;
+}

@@ -1,0 +1,10 @@
+name: 'Class Access'
+type: module
+description: 'Simple and flexible interface to the ACL module. Lets you set up and manage ACLs naming individual users that are allowed access to a particular node.'
+core_version_requirement: ^10.3 || ^11
+package: 'Access control'
+dependencies:
+  - drupal:node
+  - drupal:user
+  - acl:acl
+configure: classaccess.settings

@@ -1,0 +1,5 @@
+classaccess.settings:
+  title: 'Class Access'
+  description: 'Configure per-user node ACLs managed by Class Access.'
+  route_name: classaccess.settings
+  parent: system.admin_config_people

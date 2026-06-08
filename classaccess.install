@@ -1,0 +1,26 @@
+<?php
+
+/**
+ * @file
+ * Install and uninstall hooks for Class Access.
+ */
+
+use Drupal\Core\Url;
+
+/**
+ * Implements hook_install().
+ */
+function classaccess_install() {
+  \Drupal::messenger()->addWarning(t(
+    'Class Access has been enabled. You need to <a href=":url">rebuild permissions</a>.',
+    [':url' => Url::fromRoute('node.configure_rebuild_confirm')->toString()]
+  ));
+}
+
+/**
+ * Implements hook_uninstall().
+ */
+function classaccess_uninstall() {
+  classaccess_disabling(TRUE);
+  node_access_rebuild();
+}

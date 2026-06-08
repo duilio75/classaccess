@@ -1,0 +1,29 @@
+classaccess.settings.tab:
+  route_name: classaccess.settings
+  base_route: classaccess.settings
+  title: 'Main settings'
+  weight: 0
+
+classaccess.anon.tab:
+  route_name: classaccess.anon
+  base_route: classaccess.settings
+  title: 'Anonymous user'
+  weight: 1
+
+classaccess.bulkop.tab:
+  route_name: classaccess.bulkop
+  base_route: classaccess.settings
+  title: 'Bulk operations'
+  weight: 2
+
+classaccess.node.tab:
+  route_name: classaccess.node
+  base_route: entity.node.canonical
+  title: 'Class Access'
+  weight: 10
+
+classaccess.user.tab:
+  route_name: classaccess.user
+  base_route: entity.user.canonical
+  title: 'Class Access'
+  weight: 10

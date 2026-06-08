@@ -1,0 +1,23 @@
+classaccess.settings:
+  type: config_object
+  label: 'Class Access settings'
+  mapping:
+    types:
+      type: sequence
+      label: 'Enabled content types'
+      sequence:
+        type: string
+        label: 'Content type machine name'
+    typesettings:
+      type: sequence
+      label: 'Per-type settings'
+      sequence:
+        type: mapping
+        label: 'Type settings'
+        mapping:
+          autoACL:
+            type: boolean
+            label: 'Automatic ACL creation'
+    priority:
+      type: integer
+      label: 'Default ACL priority'
